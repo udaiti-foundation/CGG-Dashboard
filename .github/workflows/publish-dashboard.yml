@@ -1,0 +1,45 @@
+name: Publish dashboard
+
+on:
+  push:
+    branches: [main]          # publish whenever index.html (or anything else) is changed
+  workflow_dispatch:          # "Run workflow" button: refresh now
+  schedule:
+    - cron: "30 20 * * *"     # every night at 02:00 IST
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Excel reader (SheetJS 0.18.5, same version the dashboard uses)
+        run: npm install xlsx@0.18.5 --no-save --no-package-lock --ignore-scripts
+      - name: Build page with the latest data
+        env:
+          MASTER_SAS_URL: ${{ secrets.MASTER_SAS_URL }}
+        run: node scripts/build_data.js
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
